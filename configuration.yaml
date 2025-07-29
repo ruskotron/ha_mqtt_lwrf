@@ -1,0 +1,25 @@
+
+lightwave:
+  mqtt_host: 192.168.0.122
+  host: 192.168.0.123
+  lights:
+    R1D1:
+      name: Master
+    R2D1:
+      name: Office
+    R2D2:
+      Name: Office Peripherals
+      dimmable: false
+    R3D1:
+      name: Guest Bedroom
+    R4D1:
+      name: Kitchen Table
+    R4D2:
+      name: Kitchen Worktop
+    R5D1:
+      name: Bathroom
+    R5D2:
+      name: Bathroom Extractor
+    R6D1:
+      name: Hallway
+
