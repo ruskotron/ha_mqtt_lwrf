@@ -1,6 +1,6 @@
 #!/usr/bin/env python3
 
-CONFIG_YAML = '/home/pi/.homeassistant/configuration.yaml'
+CONFIG_YAML = '/etc/ha_mqtt_lwrf/configuration.yaml'
 
 import json
 from ha_mqtt_discoverable import Settings, DeviceInfo
@@ -12,6 +12,7 @@ from yaml import load, dump
 import yaml_include
 from pathlib import Path
 from dataclasses import dataclass
+from sys import argv
 
 from lwrf.v1.hub import Hub
 from lwrf.v1.light import Light as LwrfLightImpl
@@ -32,7 +33,18 @@ class LwrfLight:
             ('R9', 'D1')
         ]
 
-cy_path = Path(CONFIG_YAML)
+delete_mode = False
+config_file = CONFIG_FILE
+
+while argv:
+    arg = argv.pop()
+    if '--delete' == arg:
+        delete_mode = True
+    else:
+        config_file = arg
+        break
+
+cy_path = Path(config_yaml)
 
 # add some custom tags
 yaml.add_constructor("!include", yaml_include.Constructor(base_dir=cy_path.parent))

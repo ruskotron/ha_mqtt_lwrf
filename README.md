@@ -73,6 +73,8 @@ It is straightforward to run this script as a `type=simple` systemd service. An 
  - Config
  - SystemD
  - Deletion
+ - pyyaml, yaml_include
+ - Install Dependencies
  - ` ~~~~~~~~ [Ready to Ship] ~~~~~~~~ `
  - Virtualenv
  - Install as module
