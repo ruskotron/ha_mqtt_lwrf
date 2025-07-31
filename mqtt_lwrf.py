@@ -20,10 +20,8 @@ from sys import argv
 from lwrf.v1.hub import Hub
 from lwrf.v1.light import Light as LwrfLightImpl
 
-debug = print
-info = print
-warn = print
-error = print
+import argparse
+import logging
 
 j_pretty = lambda o: json.dumps(o, indent=2)
 
@@ -43,19 +41,38 @@ class Config:
 
     def __init__(self):
 
-        debug('arg0', argv.pop(0))
+        parser = argparse.ArgumentParser(
+            description='HA-MQTT-LWRF Bridge Configuration')
 
-        while argv:
-            arg = argv.pop(0)
-            debug('arg', arg)
-            if '--delete' == arg:
-                self.delete_mode = True
-            else:
-                self.config_yaml = arg
-                break
+        parser.add_argument('config', nargs='?',
+                            help='Configuration file path')
+        parser.add_argument('--delete', action='store_true',
+                            help='Delete MQTT configurations')
+        parser.add_argument('--test', action='store_true',
+                            help='Test configuration and exit')
+        parser.add_argument('--verbose', '-v', action='store_true',
+                            help='Verbose output')
 
-        debug('delete', self.delete_mode)
-        debug('config yaml', self.config_yaml)
+        args = parser.parse_args()
+
+        # Setup logging
+        log_level = logging.DEBUG if args.verbose else logging.INFO
+        logging.basicConfig(
+            level=log_level,
+#            format='%(asctime)s - %(name)s - %(levelname)s - %(message)s'
+            format='%(name)-9s %(message)s'
+        )
+
+        # Suppress noisy third-party modules
+        logging.getLogger('ha_mqtt_discoverable').setLevel(logging.WARNING)
+
+        logger = logging.getLogger('CONFIG')
+
+        self.delete_mode = args.delete
+        self.config_yaml = args.config or CONFIG_YAML
+
+        logger.debug('delete %s', self.delete_mode)
+        logger.debug('config yaml %s', self.config_yaml)
 
         cy_path = Path(self.config_yaml)
 
@@ -68,8 +85,8 @@ class Config:
 
         self.mqtt_host = lightwave_data.get('mqtt_host', self.mqtt_host)
 
-        debug('MQTT Host', self.mqtt_host)
-        debug(f'Lightwave Host: {self.lightwave_host}')
+        logger.debug('MQTT Host: %s', self.mqtt_host)
+        logger.debug(f'Lightwave Host: %s', self.lightwave_host)
 
         # Configure the required parameters for the MQTT broker
         self.mqtt_settings = Settings.MQTT(host=self.mqtt_host)
@@ -115,25 +132,29 @@ def configure_light(my_hub, conf, lw_light, device_info):
 
     settings = Settings(mqtt=conf.mqtt_settings, entity=light_info)
 
-    lamp = LwrfLightImpl(my_hub, room_id=lw_light.code[0], device_id=lw_light.code[1])
+    lamp = LwrfLightImpl(my_hub,
+                         room_id=lw_light.code[0],
+                         device_id=lw_light.code[1])
 
     # To receive state commands from HA, define a callback function:
     def my_callback(client: Client, user_data, message: MQTTMessage):
+
+        logger = logging.getLogger('LWRF')
 
         # Make sure received payload is JSON
         try:
             payload = json.loads(message.payload.decode())
         except ValueError:
-            error("Ony JSON schema is supported for light entities!")
+            logger.error("Ony JSON schema is supported for light entities!")
             return
 
-        debug(user_data, 'received', payload)
+        logger.debug('%s received %s', user_data, payload)
 
         # Parse received dictionary
         if "brightness" in payload:
 
             lwrf_brightness = 1 + (int(payload["brightness"]) >> 3)
-            debug('brightness', lwrf_brightness)
+            logger.debug('brightness %s', lwrf_brightness)
             lamp.change_state('DIM', lwrf_brightness)
             my_light.brightness(payload["brightness"])
 
@@ -148,9 +169,9 @@ def configure_light(my_hub, conf, lw_light, device_info):
                 lamp.change_state('OFF')
                 my_light.off()
             else:
-                warn("Unknown state", p_state)
+                logger.warn("Unknown state", p_state)
         else:
-            warn("Unknown payload", payload)
+            logger.warn("Unknown payload", payload)
 
     # Instantiate the light
 
@@ -164,6 +185,8 @@ def configure_light(my_hub, conf, lw_light, device_info):
         my_light.write_config()
 
 def configure(conf:Config):
+
+    logger = logging.getLogger('CONFIGURE')
 
     my_hub = Hub(conf.lightwave_host, 9760)
     my_hub.link_hub()
@@ -185,20 +208,21 @@ def configure(conf:Config):
         (k, v.get('name'), v.get('dimmable', True)) for k, v in conf.lw_lights_raw.items()]
     ]
 
-    info(f'Configuring {len(lw_lights)} Lights')
+    logger.info(f'Configuring %s Lights', len(lw_lights))
 
     for n in lw_lights:
-        debug(f'Configuring: {n}')
+        logger.debug('Configuring %s', n)
         configure_light(my_hub, conf, n, device_info)
 
 def serve():
 
     import time
 
-    while True:
-        debug('polling')
-        time.sleep(60)
+    logger = logging.getLogger('SERVE')
 
+    while True:
+        logger.debug('polling')
+        time.sleep(60)
 
 if __name__ == '__main__':
     main()
