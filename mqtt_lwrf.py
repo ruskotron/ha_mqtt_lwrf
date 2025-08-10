@@ -2,14 +2,17 @@
 
 CONFIG_YAML = '/etc/ha_mqtt_lwrf/configuration.yaml'
 
+DEVICE_ID = 'mqtt-lwrf:B'
+VERSION = '0.1-SNAPSHOT'
+
 import json
 from ha_mqtt_discoverable import Settings, DeviceInfo
 from ha_mqtt_discoverable.sensors import Light, LightInfo
 from paho.mqtt.client import Client, MQTTMessage
 
 import yaml
-from yaml import load, dump
 import yaml_include
+
 from pathlib import Path
 from dataclasses import dataclass
 from sys import argv
@@ -18,51 +21,70 @@ from lwrf.v1.hub import Hub
 from lwrf.v1.light import Light as LwrfLightImpl
 
 debug = print
+info = print
+warn = print
+error = print
 
-j_pretty = json.dumps
+j_pretty = lambda o: json.dumps(o, indent=2)
 
 @dataclass
 class LwrfLight:
     code: tuple
     name: str
     norm: str
+    dimmable: bool = True
 
-    def dimmable(self):
+class Config:
 
-        return self.code not in [
-            ('R9', 'D1')
-        ]
+    delete_mode = False
+    config_yaml = CONFIG_YAML
 
-delete_mode = False
-config_file = CONFIG_FILE
+    mqtt_host = 'localhost'
 
-while argv:
-    arg = argv.pop()
-    if '--delete' == arg:
-        delete_mode = True
+    def __init__(self):
+
+        debug('arg0', argv.pop(0))
+
+        while argv:
+            arg = argv.pop(0)
+            debug('arg', arg)
+            if '--delete' == arg:
+                self.delete_mode = True
+            else:
+                self.config_yaml = arg
+                break
+
+        debug('delete', self.delete_mode)
+        debug('config yaml', self.config_yaml)
+
+        cy_path = Path(self.config_yaml)
+
+        data = yaml.load(cy_path.read_text(), Loader=yaml.Loader)
+
+        lightwave_data = data['lightwave']
+
+        self.lightwave_host, self.lw_lights_raw = (lightwave_data['host'],
+                                                   lightwave_data['lights'])
+
+        self.mqtt_host = lightwave_data.get('mqtt_host', self.mqtt_host)
+
+        debug('MQTT Host', self.mqtt_host)
+        debug(f'Lightwave Host: {self.lightwave_host}')
+
+        # Configure the required parameters for the MQTT broker
+        self.mqtt_settings = Settings.MQTT(host=self.mqtt_host)
+
+def main():
+
+    conf = Config()
+    configure(conf)
+
+    if not conf.delete_mode:
+        serve()
     else:
-        config_file = arg
-        break
-
-cy_path = Path(config_yaml)
-
-# add some custom tags
-yaml.add_constructor("!include", yaml_include.Constructor(base_dir=cy_path.parent))
-yaml.add_constructor("!secret", lambda x, s: f'sEcRet (#{s}) #{s}')
-
-try:
-    from yaml import CLoader as Loader, CDumper as Dumper
-except ImportError:
-    from yaml import Loader, Dumper
-
-data = load(cy_path.read_text(), Loader=Loader)
-
-lightwave_data = data['lightwave']
-
-lightwave_host, lw_lights_raw=lightwave_data.values()
-
-my_hub = Hub(lightwave_host, 9760)
-my_hub.link_hub()
+        import time
+        # TODO wait for final transaction to clear
+        time.sleep(1)
 
 def norm_name(name):
 
@@ -76,47 +98,24 @@ def split_code(code_s):
 
     return room_id, device_id
 
-lw_lights = [LwrfLight(split_code(code), name, norm_name(name)) for code, name in [
-    (n, lw_lights_raw[n].get('name')) for n in lw_lights_raw]
-]
-
-print(f'Lightwave Host: {lightwave_host}')
-print(f'Configuring {len(lw_lights)} Lights')
-
-# Configure the required parameters for the MQTT broker
-mqtt_settings = Settings.MQTT(host="localhost")
-
-VERSION_CODE = 'lwrf-C'
-
-device_info = DeviceInfo(
-    name="RR LWRF/MQTT Adapter",
-    manufacturer="RR",
-    sw_version='0.1',
-    hw_version='rpi-4',
-    identifiers=[
-        f'{VERSION_CODE}-mqtt-adapter-01'
-    ],
-    via_device='MQTT'
-)
-
-def configure_light(lw_light):
+def configure_light(my_hub, conf, lw_light, device_info):
 
     # Information about the light
     light_info = LightInfo(
         name=lw_light.name,
         object_id=lw_light.norm,
-        brightness=lw_light.dimmable(),
-        unique_id=f'{VERSION_CODE}-{lw_light.code}',
+        brightness=lw_light.dimmable,
+        unique_id=f'{DEVICE_ID}-{lw_light.code}',
         device=device_info
         # color_mode=False,
         # supported_color_modes=[],
         # effect=False,
         # effect_list=[])
-        )
+    )
 
-    settings = Settings(mqtt=mqtt_settings, entity=light_info)
+    settings = Settings(mqtt=conf.mqtt_settings, entity=light_info)
 
-    lamp = LwrfLightImpl(my_hub, room_id=lw_light.code, device_id=lw_light.code)
+    lamp = LwrfLightImpl(my_hub, room_id=lw_light.code[0], device_id=lw_light.code[1])
 
     # To receive state commands from HA, define a callback function:
     def my_callback(client: Client, user_data, message: MQTTMessage):
@@ -125,16 +124,16 @@ def configure_light(lw_light):
         try:
             payload = json.loads(message.payload.decode())
         except ValueError:
-            print("Ony JSON schema is supported for light entities!")
+            error("Ony JSON schema is supported for light entities!")
             return
 
-        print('x', user_data, payload, 'x')
-            
+        debug(user_data, 'received', payload)
+
         # Parse received dictionary
         if "brightness" in payload:
 
             lwrf_brightness = 1 + (int(payload["brightness"]) >> 3)
-            print('y', lwrf_brightness)
+            debug('brightness', lwrf_brightness)
             lamp.change_state('DIM', lwrf_brightness)
             my_light.brightness(payload["brightness"])
 
@@ -149,24 +148,58 @@ def configure_light(lw_light):
                 lamp.change_state('OFF')
                 my_light.off()
             else:
-                print("Unknown state", p_state)
+                warn("Unknown state", p_state)
         else:
-            print("Unknown payload", payload)
+            warn("Unknown payload", payload)
 
     # Instantiate the light
-    my_light = Light(settings, my_callback, n.code)
 
-    # Set the initial state of the light, which also makes it discoverable
-    my_light.off()
+    if conf.delete_mode:
+        my_light = Light(settings, None, lw_light.name)
+        my_light.delete()
 
-for n in lw_lights:
-    debug(f'Configuring: {n}')
-    configure_light(n)
+    else:
+        # Set the initial state of the light, which also makes it discoverable
+        my_light = Light(settings, my_callback, lw_light.name)
+        my_light.write_config()
 
-import time
+def configure(conf:Config):
 
-while True:
-    print('polling')
-    time.sleep(60)
+    my_hub = Hub(conf.lightwave_host, 9760)
+    my_hub.link_hub()
 
+    device_info = DeviceInfo(
+        name="MQTT Lightwave RF",
+        manufacturer="RR",
+        sw_version=VERSION,
+        model='MQTT to Lightwave RF Bridge',
+        suggested_area='Control Plane',
+        #    hw_version='rpi-4',
+        identifiers=[
+            f'{DEVICE_ID}-{VERSION}'
+        ]
+#        via_device='MQTT'
+    )
+
+    lw_lights = [LwrfLight(split_code(code), name, norm_name(name), dimmable) for code, name, dimmable in [
+        (k, v.get('name'), v.get('dimmable', True)) for k, v in conf.lw_lights_raw.items()]
+    ]
+
+    info(f'Configuring {len(lw_lights)} Lights')
+
+    for n in lw_lights:
+        debug(f'Configuring: {n}')
+        configure_light(my_hub, conf, n, device_info)
+
+def serve():
+
+    import time
+
+    while True:
+        debug('polling')
+        time.sleep(60)
+
+
+if __name__ == '__main__':
+    main()
 
