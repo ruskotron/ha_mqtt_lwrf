@@ -5,24 +5,24 @@ CONFIG_YAML = '/etc/ha_mqtt_lwrf/configuration.yaml'
 DEVICE_ID = 'mqtt-lwrf:B'
 VERSION = '0.1-SNAPSHOT'
 
-import json
 from ha_mqtt_discoverable import Settings, DeviceInfo
 from ha_mqtt_discoverable.sensors import Light, LightInfo
 from paho.mqtt.client import Client, MQTTMessage
 
 import yaml
-import yaml_include
-
-from pathlib import Path
-from dataclasses import dataclass
-from sys import argv
 
 from lwrf.v1.hub import Hub
 from lwrf.v1.light import Light as LwrfLightImpl
 
+import json
 import argparse
 import logging
 import time
+import re
+
+from pathlib import Path
+from dataclasses import dataclass
+from sys import argv
 
 j_pretty = lambda o: json.dumps(o, indent=2)
 
@@ -242,8 +242,6 @@ def norm_name(name):
     return name.lower().replace(' ', '_').replace('.', '_')
 
 def split_code(code_s):
-
-    import re
 
     room_id, device_id = re.match(r'(R\d+)(D\d+)', code_s).groups()
 
