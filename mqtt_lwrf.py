@@ -4,6 +4,7 @@ CONFIG_YAML = '/etc/ha_mqtt_lwrf/configuration.yaml'
 
 DEVICE_ID = 'mqtt-lwrf:B'
 VERSION = '0.1-SNAPSHOT'
+MQTT_HOST = 'localhost'
 
 from ha_mqtt_discoverable import Settings, DeviceInfo
 from ha_mqtt_discoverable.sensors import Light, LightInfo
@@ -133,9 +134,6 @@ class Context:
     """Application context and configuration"""
 
     delete_mode = False
-    config_yaml = CONFIG_YAML
-
-    mqtt_host = 'localhost'
 
     def __init__(self):
 
@@ -161,12 +159,12 @@ class Context:
             format='%(name)-9s %(message)s'
         )
 
-        # Suppress noisy third-party modules
+        # TODO Suppress noisy third-party modules
         logging.getLogger('ha_mqtt_discoverable').setLevel(logging.WARNING)
 
         self.logger = logging.getLogger('CONTEXT')
 
-        self.delete_mode = args.delete
+        self.delete_mode = args.delete or False
         self.config_yaml = args.config or CONFIG_YAML
 
         self.logger.debug('delete %s', self.delete_mode)
@@ -181,10 +179,11 @@ class Context:
         self.lightwave_host, self.lw_lights_cfg = (lightwave_data['host'],
                                                    lightwave_data['lights'])
 
-        self.mqtt_host = lightwave_data.get('mqtt_host', self.mqtt_host)
+        self.mqtt_host = data.get('mqtt_host', MQTT_HOST)
+        self.device_id = data.get('device_id', DEVICE_ID)
 
         self.logger.debug('MQTT Host: %s', self.mqtt_host)
-        self.logger.debug(f'Lightwave Host: %s', self.lightwave_host)
+        self.logger.debug('Lightwave Host: %s', self.lightwave_host)
 
         # Configure the required parameters for the MQTT broker
         self.mqtt_settings = Settings.MQTT(host=self.mqtt_host)
@@ -201,9 +200,7 @@ class Context:
             model='MQTT to Lightwave RF Bridge',
             suggested_area='Control Plane',
             # hw_version='rpi-4',
-            identifiers=[
-                f'{DEVICE_ID}-{VERSION}'
-            ]
+            identifiers=self.device_id
             # via_device='MQTT'
         )
 
@@ -214,9 +211,9 @@ class Context:
 
         self.logger.info(f'Configuring %s Lights', len(lw_lights))
 
-        for n in lw_lights:
-            self.logger.debug('Configuring %s', n)
-            n.configure(self)
+        for light in lw_lights:
+            self.logger.debug('Configuring %s', light)
+            light.configure(self)
 
 
 def main():
