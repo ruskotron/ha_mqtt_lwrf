@@ -1,6 +1,6 @@
 # Home Assistant MQTT Bridge for LightwaveRF Devices #
 
-This script provides a bridge between MQTT and Lightwave (Gen 1) Connect Hubs. It use _Home Assistant_ autodiscovery to provision devices in a manner identical to native [native _Home Assistant_ support](https://www.home-assistant.io/integrations/lightwave/), and it is compatible with the existing `lightwave` section in _Home Assistant's_ `configuration.yaml`. Automations etc. should not need to be updated. Newer _Smart Series_ Lightwave devices are not supported.
+This script provides a bridge between MQTT and Lightwave (Gen 1) Connect Hubs. It uses _Home Assistant_ autodiscovery to provision devices in a manner identical to [native _Home Assistant_ support](https://www.home-assistant.io/integrations/lightwave/), and it is compatible with the existing `lightwave` section in _Home Assistant's_ `configuration.yaml`. Automations etc. should not need to be updated. Newer _Smart Series_ Lightwave devices are not supported.
 
 The intention is to extend or replace native support with something more flexible and furthermore extensible. This provides diverse integration options through the MQTT control plane, and opportunities to improve on the protocol implementation (without having to hack at _Home Assistant_) itself.
 
@@ -39,6 +39,7 @@ Some extra configuration options are supported in addition to the standard `ligh
 
 ## Dependencies ##
 
+ - Python 3.13
  - `pyyaml`: Read original _Home Assistant_ `configuraiton.yaml`
  - `ha_mqtt_discoverable`: Auto configure devices on _Home Assistant_
  - `paho.mqtt`: MQTT support
