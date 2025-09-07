@@ -3,7 +3,7 @@
 CONFIG_YAML = '/etc/ha_mqtt_lwrf/configuration.yaml'
 
 DEVICE_ID = 'mqtt-lwrf:B'
-VERSION = '0.1-SNAPSHOT'
+VERSION = '0.1'
 MQTT_HOST = 'localhost'
 
 from ha_mqtt_discoverable import Settings, DeviceInfo
