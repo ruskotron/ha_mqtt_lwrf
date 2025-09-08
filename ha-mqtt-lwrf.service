@@ -1,0 +1,28 @@
+[Unit]
+Description=Home Assistant MQTT Bridge for LightwaveRF Devices
+After=network.target
+Wants=network.target
+
+[Service]
+Type=simple
+User=homeassistant
+Group=homeassistant
+WorkingDirectory=/opt/ha_mqtt_lwrf
+ExecStart=/usr/bin/python3 /opt/ha_mqtt_lwrf/mqtt_lwrf.py /etc/ha_mqtt_lwrf/configuration.yaml
+Restart=always
+RestartSec=10
+StandardOutput=journal
+StandardError=journal
+
+# Security settings
+NoNewPrivileges=yes
+PrivateTmp=yes
+ProtectSystem=strict
+ProtectHome=yes
+ReadWritePaths=/var/log
+ProtectKernelTunables=yes
+ProtectKernelModules=yes
+ProtectControlGroups=yes
+
+[Install]
+WantedBy=multi-user.target
