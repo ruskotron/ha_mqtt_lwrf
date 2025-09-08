@@ -83,11 +83,30 @@ It is straightforward to run this script as a `type=simple` systemd service. An 
  - script installed at `/opt/ha_mqtt_lwrf`
  - configuration file at `/etc/ha_mqtt_lwrf/configuration.yaml`
 
+For example:
+ 
+    # copy in the unit config from the repo
+    $ cd /etc/systemd/system
+    $ sudo cp ~/git/ha_mqtt_lwrf/ha-mqtt-lwrf.unit .
+    
+    # make final adjustments
+    $ sudo vi ha-mqtt-lwrf.unit
+    
+    # introduce it to systemd
+    $ sudo systemctl daemon-reload
+    $ sudo systemctl enable ha-mqtt-lwrf
+    
+    # start, restart, stop, status
+    $ sudo systemctl start ha-mqtt-lwrf
+    $ sudo systemctl restart ha-mqtt-lwrf
+    $ sudo systemctl stop ha-mqtt-lwrf
+    $ sudo systemctl status ha-mqtt-lwrf
+    
+    # tail script output
+    $ sudo journalctl -f -u ha-mqtt-lwrf.service
+
 ## Backlog ##
 
- - Config
- - SystemD
- - ` ~~~~~~~~ [Ready to Ship] ~~~~~~~~ `
  - Test Mode
  - Virtualenv
  - Install as module
